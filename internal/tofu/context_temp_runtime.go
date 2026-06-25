@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/apparentlymart/go-versions/versions"
+	"github.com/hashicorp/hcl/v2"
 	"github.com/opentofu/opentofu/internal/addrs"
 	"github.com/opentofu/opentofu/internal/configs"
 	"github.com/opentofu/opentofu/internal/engine/applying"
@@ -72,7 +73,7 @@ func experimentalRuntimeEnabled() bool {
 	return optIn != ""
 }
 
-func (c *Context) newEngineShim(ctx context.Context, config *configs.Config, inputValuesRaw InputValues, planTimestamp time.Time, allowImpureFunctions bool) (*eval.ConfigInstance, plugins.Plugins, func(), tfdiags.Diagnostics) {
+func (c *Context) newEngineShim(ctx context.Context, config *configs.Config, inputValuesRaw InputValues, planTimestamp time.Time, allowImpureFunctions bool, applying bool) (*eval.ConfigInstance, plugins.Plugins, func(), tfdiags.Diagnostics) {
 	var diags tfdiags.Diagnostics
 
 	rawInput := map[string]cty.Value{}
@@ -84,9 +85,26 @@ func (c *Context) newEngineShim(ctx context.Context, config *configs.Config, inp
 
 	inputValues := exprs.ConstantValuer(cty.ObjectVal(rawInput))
 
+	workspace := ""
+	if c.meta != nil {
+		workspace = c.meta.Env
+	}
 	owd := "."
 	if c.meta != nil && c.meta.OriginalWorkingDir != "" {
 		owd = c.meta.OriginalWorkingDir
+	}
+
+	// The current working directory should always be absolute, whether we
+	// just looked it up or whether we were relying on ContextMeta's
+	// (possibly non-normalized) path.
+	owd, err := filepath.Abs(owd)
+	if err != nil {
+		diags = diags.Append(&hcl.Diagnostic{
+			Severity: hcl.DiagError,
+			Summary:  `Failed to get working directory`,
+			Detail:   fmt.Sprintf(`The value for the original working directory cannot be determined due to a system error: %s`, err),
+		})
+		return nil, nil, nil, diags
 	}
 
 	modules := c.modules
@@ -103,6 +121,8 @@ func (c *Context) newEngineShim(ctx context.Context, config *configs.Config, inp
 		Providers:          plugins,
 		Provisioners:       plugins,
 		PlanTimestamp:      planTimestamp,
+		Applying:           false,
+		Workspace:          workspace,
 	}
 	done := func() {
 		// We'll call close with a cancel-free context because we do still
@@ -154,7 +174,7 @@ func (c *Context) newEngineValidate(ctx context.Context, config *configs.Config,
 
 	log.Println("[WARN] Using validate implementation from the experimental language runtime")
 
-	configInst, _, done, moreDiags := c.newEngineShim(ctx, config, inputValues, time.Time{}, false)
+	configInst, _, done, moreDiags := c.newEngineShim(ctx, config, inputValues, time.Time{}, false, false)
 	diags = diags.Append(moreDiags)
 
 	if diags.HasErrors() {
@@ -175,7 +195,7 @@ func (c *Context) newEnginePlan(ctx context.Context, config *configs.Config, pre
 
 	timestamp := time.Now().UTC()
 
-	configInst, plugins, done, moreDiags := c.newEngineShim(ctx, config, opts.SetVariables, timestamp, false)
+	configInst, plugins, done, moreDiags := c.newEngineShim(ctx, config, opts.SetVariables, timestamp, false, false)
 	diags = diags.Append(moreDiags)
 
 	if diags.HasErrors() {
@@ -206,7 +226,7 @@ func (c *Context) newEngineApply(ctx context.Context, config *configs.Config, pl
 		return nil, diags
 	}
 
-	configInst, plugins, done, moreDiags := c.newEngineShim(ctx, config, variables, plan.Timestamp, true)
+	configInst, plugins, done, moreDiags := c.newEngineShim(ctx, config, variables, plan.Timestamp, true, true)
 	diags = diags.Append(moreDiags)
 
 	if diags.HasErrors() {
