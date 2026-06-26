@@ -135,7 +135,7 @@ func ContextWithLintFilterHints(parent context.Context, include, exclude collect
 // existence.
 // If none of the groupIDs are specifically configured to be included/excluded, then this will return true
 // if the inclusion contains "all".
-func LintRuleEnabled(ctx context.Context, ruleID linting.RuleAddr, groupIDs []linting.RuleAddr) bool {
+func LintRuleEnabled(ctx context.Context, ruleID linting.RuleAddr, groupIDs ...linting.RuleAddr) bool {
 	v := ctx.Value(lintingRulesCtxKey{})
 	if v == nil {
 		return false

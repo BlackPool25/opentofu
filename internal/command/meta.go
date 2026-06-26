@@ -19,8 +19,10 @@ import (
 
 	"github.com/hashicorp/go-plugin"
 	"github.com/hashicorp/go-retryablehttp"
+	"github.com/opentofu/opentofu/internal/collections"
 	"github.com/opentofu/opentofu/internal/command/flags"
 	"github.com/opentofu/opentofu/internal/command/system"
+	"github.com/opentofu/opentofu/internal/linting"
 	"github.com/opentofu/svchost/disco"
 
 	"github.com/opentofu/opentofu/internal/addrs"
@@ -294,11 +296,15 @@ func (m *Meta) InterruptibleContext(base context.Context) (context.Context, cont
 // background context ready to be passed to other functions.
 func (m *Meta) CommandContext() context.Context {
 	if m.CallerContext == nil {
-		return context.Background()
+		return withLintingEnabled(context.Background()) // TODO andrei remove withLintingEnabled
 	}
 	// We just return the caller context directly for now, since we don't
 	// have anything to add to it.
-	return m.CallerContext
+	return withLintingEnabled(m.CallerContext)
+}
+
+func withLintingEnabled(ctx context.Context) context.Context {
+	return tfdiags.ContextWithLintFilterHints(ctx, collections.NewSet[linting.RuleAddr](linting.MustParseRuleAddr("no-type-variable")), collections.NewSet[linting.RuleAddr]())
 }
 
 // RunOperation executes the given operation on the given backend, blocking
