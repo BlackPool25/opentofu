@@ -12,6 +12,11 @@ const (
 	RuleDefaultNamespace   = RuleCoreNamespace
 )
 
+// AllRulesGroupID represents the inclusion of all rule and group linting IDs.
+var AllRulesGroupID = RuleAddr{
+	Name: "all",
+}
+
 // RuleAddr represents the identifier for an individual lint rule or for a
 // group of lint rules.
 type RuleAddr struct {
@@ -45,6 +50,10 @@ func ParseRuleAddr(raw string) (RuleAddr, error) {
 	ruleName := parts[len(parts)-1] // name is always the last one
 	if len(parts) == 2 {
 		ns = parts[0]
+	}
+	// special case for the "all" value. That is meant to include all of the existing linting rules so that is unnamespaced.
+	if ruleName == AllRulesGroupID.Name {
+		return AllRulesGroupID, nil
 	}
 
 	return RuleAddr{

@@ -36,6 +36,9 @@ type Severity rune
 const (
 	Error   Severity = 'E'
 	Warning Severity = 'W'
+	// lintingWarning is not meant to be used directly. This is used internally in this package for generating linting
+	// diagnostics.
+	lintingWarning Severity = 'L'
 )
 
 // ToHCL converts a Severity to the equivalent HCL diagnostic severity.
